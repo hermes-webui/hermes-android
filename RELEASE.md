@@ -152,6 +152,25 @@ Keep the recipe, `fastlane/metadata/android/`, the README `Version code` line,
 and `val appVersionName` in `app/build.gradle.kts` aligned;
 `tools/tests/test_fdroid_metadata.py` checks them.
 
+### Submission review follow-up
+
+The open [fdroiddata merge request !55480](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55480)
+has a passing v1.1.8 pipeline. The maintainer accepted the existing decision
+to use F-Droid signing without reproducible-build signature sharing, and
+requested a more specific category and an upstream Fastlane icon.
+
+- Use **AI Chat** from fdroiddata's `config/categories.yml`, not the broad
+  **Internet** category or **Health Manager** (Hermes is not a health app).
+- Keep `fastlane/metadata/android/en-US/images/icon.png` identical to the
+  existing `assets/icons/icon-512.png`; do not add artwork to fdroiddata.
+- F-Droid reads upstream store metadata from the latest release it knows.
+  An untagged icon addition is not yet available to the submitted v1.1.8
+  build. Include it in a normally reviewed source release, then coordinate
+  the recipe's version/full commit with the reviewer and rerun F-Droid checks.
+  Do not rewrite an existing tag or claim the listing is live.
+- Preserve the separate package identity and F-Droid signing decision.
+  Changing reproducible-build/signing policy needs a separate explicit decision.
+
 ### Public identity and privacy checks
 
 - In GitLab's **Edit profile**, use a public handle as the display name, keep

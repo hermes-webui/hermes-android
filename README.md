@@ -340,6 +340,12 @@ pending:
   tag and signs it with its own key. After inclusion, no extra release step is
   needed.
 
+The pending F-Droid listing uses the **AI Chat** category. Its store icon is
+the existing Hermes artwork, provided at
+`fastlane/metadata/android/en-US/images/icon.png`. F-Droid imports store
+metadata from releases it knows, not an untagged branch; adding artwork does
+not make it live before that release is included and indexed.
+
 Only the Play build contains Google Play/Play Services libraries (Play Core
 in-app updates). Every build uses the same AndroidX Credential Manager
 dependency, without the optional Play Services adapter; GitHub and F-Droid

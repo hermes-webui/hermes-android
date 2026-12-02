@@ -113,10 +113,11 @@ target unless the build artifacts are missing or expired.
 4. Create a submission branch from the fork's current default branch. Copy
    `fdroid/com.hermeswebui.android.fdroid.yml` into it as
    `metadata/com.hermeswebui.android.fdroid.yml`. The first supported release
-   is `v1.1.8`: `versionName` / `CurrentVersion` are `1.1.8`,
-   `versionCode` / `CurrentVersionCode` are `10108`, and `commit` is the full
-   hash the `v1.1.8` tag points to (`git rev-parse 'v1.1.8^{commit}'`,
-   `8db4221fcc0ed5ad812c565a68a34449b6edaf1b`). fdroiddata requires a full
+   is `v1.1.8`. For the pending submission, use the released `v1.3.6`:
+   `versionName` / `CurrentVersion` are `1.3.6`,
+   `versionCode` / `CurrentVersionCode` are `10306`, and `commit` is the full
+   hash the `v1.3.6` tag points to (`git rev-parse 'v1.3.6^{commit}'`,
+   `48a987ee68d8a4b1ca4eaf0fad149812b56d88ee`). fdroiddata requires a full
    hash, not a tag or branch name. Title the merge request
    `New app: Hermes WebUI` and fill in the repository's default template.
    Submit only this metadata file, not the APK or the Android source tree.
@@ -164,10 +165,9 @@ requested a more specific category and an upstream Fastlane icon.
 - Keep `fastlane/metadata/android/en-US/images/icon.png` identical to the
   existing `assets/icons/icon-512.png`; do not add artwork to fdroiddata.
 - F-Droid reads upstream store metadata from the latest release it knows.
-  An untagged icon addition is not yet available to the submitted v1.1.8
-  build. Include it in a normally reviewed source release, then coordinate
-  the recipe's version/full commit with the reviewer and rerun F-Droid checks.
-  Do not rewrite an existing tag or claim the listing is live.
+  The icon is in the published v1.3.6 tag, but not the submitted v1.1.8
+  build. Coordinate the new version/full commit with the reviewer and rerun
+  F-Droid checks. Do not rewrite an existing tag or claim the listing is live.
 - Preserve the separate package identity and F-Droid signing decision.
   Changing reproducible-build/signing policy needs a separate explicit decision.
 

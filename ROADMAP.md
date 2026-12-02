@@ -14,8 +14,8 @@
   the submitted v1.1.8 pipeline passed, and the maintainer accepted the
   existing F-Droid-signing decision. The category correction uses **AI Chat**,
   and the existing 512px Hermes icon is included in the published v1.3.6 tag.
-  The updated recipe still needs to reach the fdroiddata submission; review,
-  F-Droid's build, artwork import and public indexing remain pending.
+  The submission now targets v1.3.6; review, F-Droid's build, artwork import
+  and public indexing remain pending.
 
 - [~] Notification consolidation ([#208](https://github.com/hermes-webui/hermes-android/issues/208)):
   one shared entry for the visible-app Settings shortcut, active WebUI

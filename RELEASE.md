@@ -165,9 +165,9 @@ requested a more specific category and an upstream Fastlane icon.
 - Keep `fastlane/metadata/android/en-US/images/icon.png` identical to the
   existing `assets/icons/icon-512.png`; do not add artwork to fdroiddata.
 - F-Droid reads upstream store metadata from the latest release it knows.
-  The icon is in the published v1.3.6 tag, but not the submitted v1.1.8
-  build. Coordinate the new version/full commit with the reviewer and rerun
-  F-Droid checks. Do not rewrite an existing tag or claim the listing is live.
+  The icon is in the published v1.3.6 tag, and the submission now pins that
+  release. F-Droid review, build and import remain pending. Do not rewrite an
+  existing tag or claim the listing is live.
 - Preserve the separate package identity and F-Droid signing decision.
   Changing reproducible-build/signing policy needs a separate explicit decision.
 

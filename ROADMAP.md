@@ -9,6 +9,15 @@
 
 ## Status snapshot
 
+- [~] F-Droid review follow-up ([#141](https://github.com/hermes-webui/hermes-android/issues/141),
+  [fdroiddata !55480](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55480)):
+  the submitted v1.1.8 pipeline passed, and the maintainer accepted the
+  existing F-Droid-signing decision. The category correction uses **AI Chat**,
+  and upstream Fastlane artwork reuses the existing 512px Hermes icon.
+  The icon must reach a reviewed source release known to F-Droid before it can
+  be imported; source changes alone do not verify publication. Recipe review,
+  a release containing the artwork, and public indexing remain pending.
+
 - [~] Notification consolidation ([#208](https://github.com/hermes-webui/hermes-android/issues/208)):
   one shared entry for the visible-app Settings shortcut, active WebUI
   monitoring/reconnect work and latest browser message. No idle shortcut

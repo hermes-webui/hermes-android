@@ -6,6 +6,7 @@ recipe's UpdateCheckData. These tests fail when that hand-off would silently bre
 """
 
 import re
+import struct
 import unittest
 
 from tools.tests.test_workflow_contracts import ROOT, read_workflow
@@ -78,6 +79,15 @@ class FDroidRecipeTests(unittest.TestCase):
         self.assertTrue(0 < len(title) <= 50)
         self.assertTrue(0 < len(short) <= 80)
         self.assertTrue(0 < len(full) <= 4000)
+
+    def test_fastlane_icon_publishes_existing_square_png(self) -> None:
+        icon = (FASTLANE / "images" / "icon.png").read_bytes()
+        self.assertEqual(icon, (ROOT / "assets" / "icons" / "icon-512.png").read_bytes())
+        self.assertEqual(icon[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(icon[12:16], b"IHDR")
+        width, height = struct.unpack(">II", icon[16:24])
+        self.assertEqual(width, height)
+        self.assertTrue(48 <= width <= 640, "F-Droid icons must be 48-640 pixels square")
 
 
 if __name__ == "__main__":

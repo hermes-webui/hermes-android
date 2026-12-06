@@ -70,17 +70,19 @@ object SelectedServerNavigation {
     /** A switch always opens the selected server's root (its sign-in page when protected). */
     fun switchTargetUrl(profile: ServerProfile): String = profile.url.trim()
 
-    fun isMediaPreviewUrl(url: String?, selectedServerUrl: String): Boolean {
+    fun isFilePreviewUrl(url: String?, selectedServerUrl: String): Boolean {
         if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
         val path = UrlOrigins.normalizedPath(url)
         val mount = UrlOrigins.normalizedPath(selectedServerUrl)
-        return path == "/api/media" || path == "$mount/api/media"
+        return listOf("/api/media", "/api/file/raw", "/api/escape/file/raw").any {
+            path == it || path == "$mount$it"
+        }
     }
 
     fun isRestorableRoute(url: String?, selectedServerUrl: String, trustPolicy: WebTrustPolicy): Boolean {
         return !url.isNullOrBlank() && trustPolicy.isConfiguredWebUiRoute(url) &&
             UrlOrigins.hasCompatibleUserInfo(url, selectedServerUrl) &&
-            !isMediaPreviewUrl(url, selectedServerUrl)
+            !isFilePreviewUrl(url, selectedServerUrl)
     }
 
     fun reconnectUrl(
@@ -91,7 +93,7 @@ object SelectedServerNavigation {
     ): String {
         return currentUrl.takeIf { isRestorableRoute(it, selectedServerUrl, trustPolicy) }
             ?: lastLoadedUrl?.takeIf {
-                isMediaPreviewUrl(currentUrl, selectedServerUrl) &&
+                isFilePreviewUrl(currentUrl, selectedServerUrl) &&
                     isRestorableRoute(it, selectedServerUrl, trustPolicy)
             }
             ?: selectedServerUrl
@@ -102,15 +104,17 @@ object SelectedServerNavigation {
             !UrlOrigins.hasSameOrigin(lastLoadedUrl, selectedServerUrl) ||
             !UrlOrigins.hasCompatibleUserInfo(lastLoadedUrl, selectedServerUrl) ||
             UrlOrigins.normalizedPath(lastLoadedUrl).isBlank() ||
-            isMediaPreviewUrl(lastLoadedUrl, selectedServerUrl)
+            isFilePreviewUrl(lastLoadedUrl, selectedServerUrl)
         ) return ""
         return lastLoadedUrl
     }
 
     fun previousHistoryOffset(history: List<String?>, currentIndex: Int, selectedServerUrl: String): Int? {
         if (currentIndex !in history.indices) return null
+        val currentIsPreview = isFilePreviewUrl(history[currentIndex], selectedServerUrl)
         for (index in currentIndex - 1 downTo 0) {
             val url = history[index] ?: continue
+            if (!currentIsPreview && isFilePreviewUrl(url, selectedServerUrl)) continue
             if (!hasOutdatedServerCredentials(url, selectedServerUrl, selectedServerUrl)) {
                 return index - currentIndex
             }

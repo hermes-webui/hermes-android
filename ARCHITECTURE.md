@@ -114,12 +114,13 @@ the full session-clearing switch. URL credentials are case-sensitive when
 matching profiles or deciding whether an edit needs a reload. Manual URL saves
 also refresh the Settings profile markers.
 
-WebUI `/api/media` previews (including under a configured mount prefix) may
-open in the main WebView to retain WebView authentication, but are not saved
-as the last workspace route or restored from old stored state. Normal Back
-uses WebView history; without history, Back and Current-server reconnect use
-the last eligible route or the configured server. This route restriction is
-specific to recovery and does not change navigation or origin trust.
+WebUI `/api/media`, `/api/file/raw` and `/api/escape/file/raw` previews
+(including under a configured mount prefix) may open in the main WebView to
+retain WebView authentication, but are not saved as the last workspace route
+or restored from old stored state. Normal Back uses WebView history; without
+history, Back and Current-server reconnect use the last eligible route or the
+configured server. Back from the workspace skips older preview entries to avoid
+a recovery loop. This restriction does not change navigation or origin trust.
 
 Server profiles persist a manual `serverType` override and a separate
 `detectedServerType`. Missing/unknown overrides mean Automatic. Additive migrations

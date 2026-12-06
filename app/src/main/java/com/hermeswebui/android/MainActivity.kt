@@ -2488,7 +2488,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val serverUrl = viewModel.uiState.value.settings.serverUrl
-        if (SelectedServerNavigation.isMediaPreviewUrl(webView.url, serverUrl)) {
+        if (SelectedServerNavigation.isFilePreviewUrl(webView.url, serverUrl)) {
             val target = SelectedServerNavigation.startupUrl(
                 serverUrl, settingsRepository.getLastLoadedUrl(), null, currentWebTrustPolicy()
             )

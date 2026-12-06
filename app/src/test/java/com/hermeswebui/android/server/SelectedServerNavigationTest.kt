@@ -226,23 +226,25 @@ class SelectedServerNavigationTest {
     }
 
     @Test
-    fun `media previews are not restored or used for workspace recovery`() {
+    fun `file previews are not restored or used for workspace recovery`() {
         for (configured in listOf(production, "$production/hermes")) {
-            val preview = "$configured/api/media?path=report.html&inline=1"
             val session = "$configured/session/current"
             val trust = trustFor(configured)
-            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
-                .isEqualTo(configured)
-            assertThat(SelectedServerNavigation.startupUrl(configured, session, preview, trust))
-                .isEqualTo(session)
-            assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
-            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust))
-                .isEqualTo(configured)
-            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
-                .isEqualTo(session)
-            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, preview))
-                .isEqualTo(configured)
-            assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+            for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+                val preview = "$configured/$endpoint?path=report.html&inline=1"
+                assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.startupUrl(configured, session, preview, trust))
+                    .isEqualTo(session)
+                assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
+                    .isEqualTo(session)
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, preview))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+            }
             assertThat(SelectedServerNavigation.isRestorableRoute(session, configured, trust)).isTrue()
         }
         val trust = trustFor(production)
@@ -342,6 +344,20 @@ class SelectedServerNavigationTest {
             )
         ).isNull()
         assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(current), 1, production)).isNull()
+    }
+
+    @Test
+    fun `back from a workspace skips earlier file previews`() {
+        val chat = "$production/session/chat"
+        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+            val preview = "$production/$endpoint?path=report.html&inline=1"
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(preview, chat), 1, production))
+                .isNull()
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(chat, preview, chat), 2, production))
+                .isEqualTo(-2)
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(chat, preview), 1, production))
+                .isEqualTo(-1)
+        }
     }
 
     @Test

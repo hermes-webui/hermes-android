@@ -10,14 +10,15 @@
 ## Status snapshot
 
 - [~] HTML file preview recovery ([#211](https://github.com/hermes-webui/hermes-android/issues/211)):
-  inline WebUI media previews no longer replace the remembered workspace route;
+  inline WebUI media and raw-file previews no longer replace the remembered workspace route;
   Back without history, reconnect and old saved previews fall back to a
-  restorable route or the configured server. API 35 loopback WebView tests
-  exercise a real new-window link, Back, activity relaunch and legacy saved
-  previews; unit tests cover mounted paths and reconnect. Preview detection,
-  both persistence callbacks and the no-history Back fallback were separately
-  mutated and caught. Reporter acceptance, force-stop and a live server remain
-  unverified.
+  restorable route or the configured server. Back skips older previews after
+  recovery to avoid a loop. API 35 loopback WebView tests
+  exercise real new-window links for all three endpoints, Back, activity relaunch
+  and legacy saved previews; unit tests cover mounted paths and reconnect.
+  Preview detection, both persistence callbacks, the no-history Back fallback,
+  Back-loop guard and escaped-file route were separately mutated and caught.
+  Reporter acceptance, force-stop and a live server remain unverified.
 
 - [~] F-Droid review follow-up ([#141](https://github.com/hermes-webui/hermes-android/issues/141),
   [fdroiddata !55480](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/55480)):

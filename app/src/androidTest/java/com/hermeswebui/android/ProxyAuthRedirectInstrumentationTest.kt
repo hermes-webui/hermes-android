@@ -1757,20 +1757,24 @@ class ProxyAuthRedirectInstrumentationTest {
     fun mediaPreview_backAndRelaunchReturnToTheChat() {
         withConfiguredServer(publicStatus = true) { server, repository ->
             val chat = "${server.baseUrl}/session/issue132"
-            val preview = "${server.baseUrl}/api/media?path=report.html&inline=1"
+            val previews = listOf("api/media", "api/file/raw", "api/escape/file/raw").map {
+                "${server.baseUrl}/$it?path=report.html&inline=1"
+            }
             repository.saveLastLoadedUrl(chat)
             instrumentation.runOnMainSync {
                 CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
-                openMediaPreviewFromTouch(scenario, preview)
-                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
-                assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
-                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
-                openMediaPreviewFromTouch(scenario, preview)
-                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                for (preview in previews) {
+                    openMediaPreviewFromTouch(scenario, preview)
+                    awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                    assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
+                    scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                    awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                }
+                openMediaPreviewFromTouch(scenario, previews.last())
+                awaitWebView(scenario) { it.url == previews.last() && it.title == "HTML preview" }
                 assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -1797,6 +1801,7 @@ class ProxyAuthRedirectInstrumentationTest {
                     activity.onBackPressedDispatcher.onBackPressed()
                 }
                 awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                assertBackConfirmsThenExits(scenario)
             }
         }
     }
@@ -3046,7 +3051,7 @@ class ProxyAuthRedirectInstrumentationTest {
                             } else {
                                 Triple("400 Bad Request", "", """{"detail":"Missing PKCE state cookie"}""")
                             }
-                        path == "/api/media" && authenticated -> Triple("200 OK",
+                        path in setOf("/api/media", "/api/file/raw", "/api/escape/file/raw") && authenticated -> Triple("200 OK",
                             "Content-Security-Policy: sandbox allow-scripts\r\n" +
                                 "Content-Disposition: inline\r\n", "<title>HTML preview</title><p>Preview</p>")
                         path.startsWith("/session/") && path != "/session/issue132" && authenticated ->

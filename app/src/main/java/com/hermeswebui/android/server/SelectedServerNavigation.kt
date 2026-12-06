@@ -70,17 +70,39 @@ object SelectedServerNavigation {
     /** A switch always opens the selected server's root (its sign-in page when protected). */
     fun switchTargetUrl(profile: ServerProfile): String = profile.url.trim()
 
-    fun reconnectUrl(currentUrl: String, selectedServerUrl: String, trustPolicy: WebTrustPolicy): String {
-        return currentUrl.takeIf {
-            trustPolicy.isConfiguredWebUiRoute(it) && UrlOrigins.hasCompatibleUserInfo(it, selectedServerUrl)
-        } ?: selectedServerUrl
+    fun isMediaPreviewUrl(url: String?, selectedServerUrl: String): Boolean {
+        if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
+        val path = UrlOrigins.normalizedPath(url)
+        val mount = UrlOrigins.normalizedPath(selectedServerUrl)
+        return path == "/api/media" || path == "$mount/api/media"
+    }
+
+    fun isRestorableRoute(url: String?, selectedServerUrl: String, trustPolicy: WebTrustPolicy): Boolean {
+        return !url.isNullOrBlank() && trustPolicy.isConfiguredWebUiRoute(url) &&
+            UrlOrigins.hasCompatibleUserInfo(url, selectedServerUrl) &&
+            !isMediaPreviewUrl(url, selectedServerUrl)
+    }
+
+    fun reconnectUrl(
+        currentUrl: String,
+        selectedServerUrl: String,
+        trustPolicy: WebTrustPolicy,
+        lastLoadedUrl: String? = null
+    ): String {
+        return currentUrl.takeIf { isRestorableRoute(it, selectedServerUrl, trustPolicy) }
+            ?: lastLoadedUrl?.takeIf {
+                isMediaPreviewUrl(currentUrl, selectedServerUrl) &&
+                    isRestorableRoute(it, selectedServerUrl, trustPolicy)
+            }
+            ?: selectedServerUrl
     }
 
     fun routeRecoveryUrl(lastLoadedUrl: String?, selectedServerUrl: String): String {
         if (lastLoadedUrl.isNullOrBlank() ||
             !UrlOrigins.hasSameOrigin(lastLoadedUrl, selectedServerUrl) ||
             !UrlOrigins.hasCompatibleUserInfo(lastLoadedUrl, selectedServerUrl) ||
-            UrlOrigins.normalizedPath(lastLoadedUrl).isBlank()
+            UrlOrigins.normalizedPath(lastLoadedUrl).isBlank() ||
+            isMediaPreviewUrl(lastLoadedUrl, selectedServerUrl)
         ) return ""
         return lastLoadedUrl
     }
@@ -125,8 +147,7 @@ object SelectedServerNavigation {
         notificationUrl: String?,
         trustPolicy: WebTrustPolicy
     ): String {
-        fun canRestore(url: String): Boolean = trustPolicy.isConfiguredWebUiRoute(url) &&
-            UrlOrigins.hasCompatibleUserInfo(url, selectedServerUrl)
+        fun canRestore(url: String): Boolean = isRestorableRoute(url, selectedServerUrl, trustPolicy)
 
         return notificationUrl?.takeIf(::canRestore)
             ?: lastLoadedUrl?.takeIf(::canRestore)

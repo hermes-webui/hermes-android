@@ -226,6 +226,33 @@ class SelectedServerNavigationTest {
     }
 
     @Test
+    fun `media previews are not restored or used for workspace recovery`() {
+        for (configured in listOf(production, "$production/hermes")) {
+            val preview = "$configured/api/media?path=report.html&inline=1"
+            val session = "$configured/session/current"
+            val trust = trustFor(configured)
+            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                .isEqualTo(configured)
+            assertThat(SelectedServerNavigation.startupUrl(configured, session, preview, trust))
+                .isEqualTo(session)
+            assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
+            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust))
+                .isEqualTo(configured)
+            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
+                .isEqualTo(session)
+            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, preview))
+                .isEqualTo(configured)
+            assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+            assertThat(SelectedServerNavigation.isRestorableRoute(session, configured, trust)).isTrue()
+        }
+        val trust = trustFor(production)
+        val similar = "$production/api/media-library"
+        assertThat(SelectedServerNavigation.startupUrl(production, similar, null, trust)).isEqualTo(similar)
+        val session = "$production/session/api/media"
+        assertThat(SelectedServerNavigation.startupUrl(production, session, null, trust)).isEqualTo(session)
+    }
+
+    @Test
     fun `cold start rejects visited and notification URLs with outdated credentials`() {
         val oldRoute = "https://old:Secret@hermes.example.com/session/old"
         val safeRoute = "$production/session/safe"

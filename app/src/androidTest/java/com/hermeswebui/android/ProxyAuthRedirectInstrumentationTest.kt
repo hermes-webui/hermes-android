@@ -1753,6 +1753,146 @@ class ProxyAuthRedirectInstrumentationTest {
         }
     }
 
+    @Test
+    fun mediaPreview_backAndRelaunchReturnToTheChat() {
+        withConfiguredServer(publicStatus = true) { server, repository ->
+            val chat = "${server.baseUrl}/session/issue132"
+            val previews = listOf("api/media", "api/file/raw", "api/escape/file/raw").map {
+                "${server.baseUrl}/$it?path=report.html&inline=1"
+            }
+            repository.saveLastLoadedUrl(chat)
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                for (preview in previews) {
+                    openMediaPreviewFromTouch(scenario, preview)
+                    awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                    assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
+                    scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                    awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                }
+                openMediaPreviewFromTouch(scenario, previews.last())
+                awaitWebView(scenario) { it.url == previews.last() && it.title == "HTML preview" }
+                assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+            }
+        }
+    }
+
+    @Test
+    fun mediaPreview_withoutHistoryBackReturnsToLastChat() {
+        withConfiguredServer(publicStatus = true) { server, repository ->
+            val chat = "${server.baseUrl}/session/issue132"
+            val preview = "${server.baseUrl}/api/media?path=report.html&inline=1"
+            repository.saveLastLoadedUrl(chat)
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                openMediaPreviewFromTouch(scenario, preview)
+                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                scenario.onActivity { activity ->
+                    checkNotNull(findWebView(activity.findViewById(android.R.id.content))).clearHistory()
+                    activity.onBackPressedDispatcher.onBackPressed()
+                }
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                assertBackConfirmsThenExits(scenario)
+            }
+        }
+    }
+
+    @Test
+    fun mediaPreview_savedByOlderVersionDoesNotTrapColdStart() {
+        withConfiguredServer(publicStatus = true, officialWebapp = true) { server, repository ->
+            val preview = "${server.baseUrl}/api/media?path=report.html&inline=1"
+            repository.saveLastLoadedUrl(preview)
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == "${server.baseUrl}/" && it.title == "Hermes signed in" }
+                assertThat(server.requests.none { it.path == "/api/media" }).isTrue()
+            }
+        }
+    }
+
+    @Test
+    fun mediaPreview_redirectedMountReturnsToChat() {
+        withConfiguredServer(publicStatus = true, mountedWebUi = true) { server, repository ->
+            val chat = "${server.baseUrl}/hermes/session/issue132"
+            val preview = "${server.baseUrl}/hermes/api/media?path=report.html&inline=1"
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+                eventually("Mounted chat is remembered") { repository.getLastLoadedUrl() == chat }
+                openMediaPreviewFromTouch(scenario, preview)
+                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                assertThat(repository.getLastLoadedUrl()).isEqualTo(chat)
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.url == chat && it.title == "Hermes signed in" }
+            }
+        }
+    }
+
+    @Test
+    fun officialWorkspace_backDoesNotCrossPreviewAfterReconnect() {
+        withConfiguredServer(publicStatus = true, officialWebapp = true) { server, repository ->
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.title == "Hermes signed in" }
+                pushHistoryFromTouch(scenario, "#/chat")
+                val workspace = "${server.baseUrl}/#/chat"
+                eventually("Workspace route is remembered") { repository.getLastLoadedUrl() == workspace }
+                val preview = "${server.baseUrl}/api/media?path=report.html&inline=1"
+                openMediaPreviewFromTouch(scenario, preview)
+                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                scenario.onActivity { activity ->
+                    MainActivity::class.java.getDeclaredMethod(
+                        "refreshConfiguredHermes", Boolean::class.javaPrimitiveType
+                    ).apply {
+                        isAccessible = true
+                        invoke(activity, false)
+                    }
+                }
+                awaitWebView(scenario) { it.url == workspace && it.title == "Hermes signed in" }
+                evaluateWebView(scenario, "window.__workspaceDraft = 'unsent';")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                instrumentation.waitForIdleSync()
+                assertThat(evaluateWebView(scenario, "window.__workspaceDraft")).isEqualTo("\"unsent\"")
+            }
+        }
+    }
+
+    private fun openMediaPreviewFromTouch(scenario: ActivityScenario<MainActivity>, preview: String) {
+        eventually("Chat is ready for preview link") {
+            evaluateWebView(scenario, "document.readyState === 'complete' && document.body !== null") == "true"
+        }
+        evaluateWebView(scenario, """
+            var link = document.createElement('a');
+            link.id = '__hermes_test_media_link';
+            link.href = ${JSONObject.quote(preview)};
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = 'Open HTML';
+            link.style.cssText = 'position:fixed;inset:0;z-index:100';
+            document.body.appendChild(link);
+        """.trimIndent())
+        eventually("Preview link is ready for touch") {
+            evaluateWebView(scenario, "document.getElementById('__hermes_test_media_link') !== null") == "true"
+        }
+        tapWebViewCenter(scenario)
+    }
+
     private fun assertOfficialBackStaysInWorkspaceThenExits(scenario: ActivityScenario<MainActivity>) {
         evaluateWebView(scenario, "window.__workspaceDraft = 'unsent';")
         val workspaceUrl = evaluateWebView(scenario, "location.href")
@@ -2674,6 +2814,7 @@ class ProxyAuthRedirectInstrumentationTest {
         publicStatus: Boolean = false,
         gatewayOidc: Boolean = false,
         gatewayAuthorizationRedirect: Boolean = false,
+        mountedWebUi: Boolean = false,
         block: (ProxyServer, SettingsRepository) -> Unit
     ) {
         // Restore the exact encrypted backing preferences, including keysets, after the test.
@@ -2686,7 +2827,8 @@ class ProxyAuthRedirectInstrumentationTest {
             basicAuth = basicAuth,
             publicStatus = publicStatus,
             gatewayOidc = gatewayOidc,
-            gatewayAuthorizationRedirect = gatewayAuthorizationRedirect
+            gatewayAuthorizationRedirect = gatewayAuthorizationRedirect,
+            mountedWebUi = mountedWebUi
         ).use { server ->
             try {
                 val repository = SettingsRepository(context)
@@ -2873,6 +3015,7 @@ class ProxyAuthRedirectInstrumentationTest {
         private val publicStatus: Boolean = false,
         private val gatewayOidc: Boolean = false,
         private val gatewayAuthorizationRedirect: Boolean = false,
+        private val mountedWebUi: Boolean = false,
         port: Int = 0
     ) : AutoCloseable {
         data class Request(val path: String, val host: String, val cookie: String, val authorization: String)
@@ -2963,6 +3106,20 @@ class ProxyAuthRedirectInstrumentationTest {
                             } else {
                                 Triple("400 Bad Request", "", """{"detail":"Missing PKCE state cookie"}""")
                             }
+                        mountedWebUi && path == "/" && authenticated ->
+                            Triple("302 Found", "Location: /hermes/session/issue132\r\n", "")
+                        mountedWebUi && path == "/hermes/session/issue132" && authenticated ->
+                            Triple("200 OK", "", """
+                                <title>Hermes signed in</title>
+                                <script>window.__HERMES_WEBUI_BUNDLE_VERSION__="fixture";</script>
+                                <div class="layout"><main class="main">Authenticated</main></div>
+                            """.trimIndent())
+                        mountedWebUi && path == "/hermes/api/media" && authenticated -> Triple("200 OK",
+                            "Content-Security-Policy: sandbox allow-scripts\r\n" +
+                                "Content-Disposition: inline\r\n", "<title>HTML preview</title><p>Preview</p>")
+                        path in setOf("/api/media", "/api/file/raw", "/api/escape/file/raw") && authenticated -> Triple("200 OK",
+                            "Content-Security-Policy: sandbox allow-scripts\r\n" +
+                                "Content-Disposition: inline\r\n", "<title>HTML preview</title><p>Preview</p>")
                         path.startsWith("/session/") && path != "/session/issue132" && authenticated ->
                             Triple("200 OK", "", """
                                 <title>Hermes session ${path.removePrefix("/session/")}</title>

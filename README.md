@@ -271,6 +271,10 @@ If a change belongs to Hermes everywhere, it belongs in WebUI first.
 - File uploads and downloads, including direct camera capture when pages request image capture
 - Chat and Files downloads keep server-provided filenames and extensions, including UTF-8 names
 - Downloads save to the shared Download folder on Android 10+, so they appear in Files > Downloads
+- An inline WebUI HTML file preview opens in the app; Back returns to the
+  previous page, and reopening Hermes restores the last WebUI screen rather
+  than the preview. If an older version saved a preview, reopening falls back
+  to the configured server.
 - Share-to-app intake for text and files
 - Android-backed browser notifications for Hermes WebUI alerts
 - One notification for the optional quiet Settings shortcut (only while

@@ -226,6 +226,82 @@ class SelectedServerNavigationTest {
     }
 
     @Test
+    fun `file previews are not restored or used for workspace recovery`() {
+        for (configured in listOf(production, "$production/hermes")) {
+            val session = "$configured/session/current"
+            val trust = trustFor(configured)
+            for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+                val preview = "$configured/$endpoint?path=report.html&inline=1"
+                assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.startupUrl(configured, session, preview, trust))
+                    .isEqualTo(session)
+                assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
+                    .isEqualTo(session)
+                assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, preview))
+                    .isEqualTo(configured)
+                assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+            }
+            assertThat(SelectedServerNavigation.isRestorableRoute(session, configured, trust)).isTrue()
+        }
+        val trust = trustFor(production)
+        val similar = "$production/api/media-library"
+        assertThat(SelectedServerNavigation.startupUrl(production, similar, null, trust)).isEqualTo(similar)
+        val session = "$production/session/api/media"
+        assertThat(SelectedServerNavigation.startupUrl(production, session, null, trust)).isEqualTo(session)
+    }
+
+    @Test
+    fun `configured mounted routes do not restore sibling file previews`() {
+        for (configured in listOf(
+            "$production/hermes/session/my%2Fsession",
+            "$production/hermes/index.html",
+            "$production/hermes/other/route"
+        )) {
+            val trust = trustFor(configured)
+            for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+                val preview = "$production/hermes/$endpoint?path=report.html&inline=1"
+                assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                    .isEqualTo(configured)
+            }
+        }
+        val configured = "$production/hermes/index.html"
+        val unrelated = "$production/hermes-other/api/media-library?path=report.html&inline=1"
+        assertThat(SelectedServerNavigation.startupUrl(configured, unrelated, null, trustFor(configured)))
+            .isEqualTo(unrelated)
+    }
+
+    @Test
+    fun `redirected mounts do not restore file previews`() {
+        val configured = production
+        val session = "$production/hermes/session/current"
+        val trust = trustFor(configured)
+        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+            val preview = "$production/hermes/$endpoint?inline=1&%70ath=report.html"
+            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                .isEqualTo(configured)
+            assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
+            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
+                .isEqualTo(session)
+            assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+        }
+        for (ordinaryRoute in listOf(
+            "$production/session/api/media",
+            "$production/session/api/media?path=",
+            "$production/session/api/media?other=path=report.html"
+        )) {
+            assertThat(SelectedServerNavigation.startupUrl(configured, ordinaryRoute, null, trust))
+                .isEqualTo(ordinaryRoute)
+        }
+        val sameOriginCollision = "$production/other/api/media?path=report.html"
+        assertThat(SelectedServerNavigation.startupUrl(configured, sameOriginCollision, null, trust))
+            .isEqualTo(configured)
+    }
+
+    @Test
     fun `cold start rejects visited and notification URLs with outdated credentials`() {
         val oldRoute = "https://old:Secret@hermes.example.com/session/old"
         val safeRoute = "$production/session/safe"
@@ -318,6 +394,20 @@ class SelectedServerNavigationTest {
     }
 
     @Test
+    fun `back from a workspace skips earlier file previews`() {
+        val chat = "$production/session/chat"
+        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+            val preview = "$production/$endpoint?path=report.html&inline=1"
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(preview, chat), 1, production))
+                .isNull()
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(chat, preview, chat), 2, production))
+                .isEqualTo(-2)
+            assertThat(SelectedServerNavigation.previousHistoryOffset(listOf(chat, preview), 1, production))
+                .isEqualTo(-1)
+        }
+    }
+
+    @Test
     fun `official Webapp back stays inside the mounted workspace document`() {
         val root = "$production/"
         val tab = "$production/#/settings"
@@ -337,6 +427,11 @@ class SelectedServerNavigationTest {
             )
         ).isNull()
         assertThat(SelectedServerNavigation.sameDocumentBackOffset(listOf(root), 0, production)).isNull()
+        val preview = "$production/api/media?path=report.html&inline=1"
+        val workspace = "$production/#/chat"
+        assertThat(
+            SelectedServerNavigation.sameDocumentBackOffset(listOf(workspace, preview, workspace), 2, production)
+        ).isNull()
         assertThat(
             SelectedServerNavigation.sameDocumentBackOffset(
                 listOf("https://User:Pass@hermes.example.com/#/a", "https://hermes.example.com/#/b"), 1, production

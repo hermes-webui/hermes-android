@@ -1144,7 +1144,9 @@ class MainActivity : ComponentActivity() {
                         // OAuth provider pages (non-allowlisted in-app IdP hosts) must not be
                         // restored on launch: the flow is gone and the page needs the OAuth
                         // context to render.
-                        rememberLastUrl = matchesConfiguredWebUiRoute(url) &&
+                        rememberLastUrl = SelectedServerNavigation.isRestorableRoute(
+                            url, viewModel.uiState.value.settings.serverUrl, currentWebTrustPolicy()
+                        ) &&
                             !proxyAuthNavigation.isPending(viewModel.uiState.value.settings.serverUrl) &&
                             oauthReturnNavigation.shouldRememberUrl(url)
                     )
@@ -1158,7 +1160,10 @@ class MainActivity : ComponentActivity() {
                     if (discardOutdatedCredentialCallback(visitedUrl)) return
                     // Ignore internal/non-web URLs; persist only trusted Hermes WebUI routes.
                     if (!urlPolicy.isAllowed(visitedUrl)) return
-                    if (!matchesConfiguredWebUiRoute(visitedUrl)) return
+                    if (!SelectedServerNavigation.isRestorableRoute(
+                            visitedUrl, viewModel.uiState.value.settings.serverUrl, currentWebTrustPolicy()
+                        )
+                    ) return
                     if (proxyAuthNavigation.isPending(viewModel.uiState.value.settings.serverUrl)) return
                     if (!oauthReturnNavigation.shouldRememberUrl(visitedUrl)) return
 
@@ -1625,7 +1630,7 @@ class MainActivity : ComponentActivity() {
                     isHermesPage = result == "true"
                 )
                 if ((completed || (proxyWasActive && !proxyAuthNavigation.isPending(serverUrl))) &&
-                    matchesConfiguredWebUiRoute(url)
+                    SelectedServerNavigation.isRestorableRoute(url, serverUrl, currentWebTrustPolicy())
                 ) {
                     viewModel.onUrlVisited(url = url, rememberLastUrl = true)
                 }
@@ -2482,6 +2487,15 @@ class MainActivity : ComponentActivity() {
             backPressExitStage = 0
             return
         }
+        val serverUrl = viewModel.uiState.value.settings.serverUrl
+        if (SelectedServerNavigation.isFilePreviewUrl(webView.url, serverUrl)) {
+            val target = SelectedServerNavigation.startupUrl(
+                serverUrl, settingsRepository.getLastLoadedUrl(), null, currentWebTrustPolicy()
+            )
+            backPressExitStage = 0
+            loadServerUrlWithVpnGuard(target)
+            return
+        }
         handleExitBackPress(onRequestExit)
     }
 
@@ -3025,7 +3039,8 @@ class MainActivity : ComponentActivity() {
             SelectedServerNavigation.reconnectUrl(
                 currentUrl = state.currentUrl,
                 selectedServerUrl = state.settings.serverUrl,
-                trustPolicy = currentWebTrustPolicy()
+                trustPolicy = currentWebTrustPolicy(),
+                lastLoadedUrl = settingsRepository.getLastLoadedUrl()
             )
         }
         if (targetUrl.isBlank()) {

@@ -4,6 +4,8 @@ import com.hermeswebui.android.core.security.WebTrustPolicy
 import com.hermeswebui.android.core.security.UrlOrigins
 import com.hermeswebui.android.data.HermesApiClient.ServerReadinessStatus
 import com.hermeswebui.android.data.ServerProfile
+import java.net.URI
+import java.net.URLDecoder
 
 enum class ServerSwitchAction {
     CONFIRM_SWITCH,
@@ -70,25 +72,61 @@ object SelectedServerNavigation {
     /** A switch always opens the selected server's root (its sign-in page when protected). */
     fun switchTargetUrl(profile: ServerProfile): String = profile.url.trim()
 
-    fun reconnectUrl(currentUrl: String, selectedServerUrl: String, trustPolicy: WebTrustPolicy): String {
-        return currentUrl.takeIf {
-            trustPolicy.isConfiguredWebUiRoute(it) && UrlOrigins.hasCompatibleUserInfo(it, selectedServerUrl)
-        } ?: selectedServerUrl
+    fun isFilePreviewUrl(url: String?, selectedServerUrl: String): Boolean {
+        if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
+        val path = UrlOrigins.pathSegments(url).dropLastWhile { it.isEmpty() }
+        val configured = UrlOrigins.pathSegments(selectedServerUrl).dropLastWhile { it.isEmpty() }
+        val hasFilePath = URI(url).rawQuery?.split('&')?.any { parameter ->
+            val parts = parameter.split('=', limit = 2)
+            parts.size == 2 && URLDecoder.decode(parts[0], "UTF-8") == "path" &&
+                URLDecoder.decode(parts[1], "UTF-8").isNotEmpty()
+        } == true
+        return listOf(
+            listOf("api", "media"),
+            listOf("api", "file", "raw"),
+            listOf("api", "escape", "file", "raw")
+        ).any { endpoint ->
+            (0..configured.size).any { depth -> path == configured.take(depth) + endpoint } ||
+                (hasFilePath && path.size >= endpoint.size && path.takeLast(endpoint.size) == endpoint)
+        }
+    }
+
+    fun isRestorableRoute(url: String?, selectedServerUrl: String, trustPolicy: WebTrustPolicy): Boolean {
+        return !url.isNullOrBlank() && trustPolicy.isConfiguredWebUiRoute(url) &&
+            UrlOrigins.hasCompatibleUserInfo(url, selectedServerUrl) &&
+            !isFilePreviewUrl(url, selectedServerUrl)
+    }
+
+    fun reconnectUrl(
+        currentUrl: String,
+        selectedServerUrl: String,
+        trustPolicy: WebTrustPolicy,
+        lastLoadedUrl: String? = null
+    ): String {
+        return currentUrl.takeIf { isRestorableRoute(it, selectedServerUrl, trustPolicy) }
+            ?: lastLoadedUrl?.takeIf {
+                isFilePreviewUrl(currentUrl, selectedServerUrl) &&
+                    isRestorableRoute(it, selectedServerUrl, trustPolicy)
+            }
+            ?: selectedServerUrl
     }
 
     fun routeRecoveryUrl(lastLoadedUrl: String?, selectedServerUrl: String): String {
         if (lastLoadedUrl.isNullOrBlank() ||
             !UrlOrigins.hasSameOrigin(lastLoadedUrl, selectedServerUrl) ||
             !UrlOrigins.hasCompatibleUserInfo(lastLoadedUrl, selectedServerUrl) ||
-            UrlOrigins.normalizedPath(lastLoadedUrl).isBlank()
+            UrlOrigins.normalizedPath(lastLoadedUrl).isBlank() ||
+            isFilePreviewUrl(lastLoadedUrl, selectedServerUrl)
         ) return ""
         return lastLoadedUrl
     }
 
     fun previousHistoryOffset(history: List<String?>, currentIndex: Int, selectedServerUrl: String): Int? {
         if (currentIndex !in history.indices) return null
+        val currentIsPreview = isFilePreviewUrl(history[currentIndex], selectedServerUrl)
         for (index in currentIndex - 1 downTo 0) {
             val url = history[index] ?: continue
+            if (!currentIsPreview && isFilePreviewUrl(url, selectedServerUrl)) continue
             if (!hasOutdatedServerCredentials(url, selectedServerUrl, selectedServerUrl)) {
                 return index - currentIndex
             }
@@ -105,8 +143,12 @@ object SelectedServerNavigation {
     fun sameDocumentBackOffset(history: List<String?>, currentIndex: Int, selectedServerUrl: String): Int? {
         val offset = previousHistoryOffset(history, currentIndex, selectedServerUrl) ?: return null
         val current = history.getOrNull(currentIndex)?.takeIf { '#' in it } ?: return null
-        val target = history.getOrNull(currentIndex + offset) ?: return null
-        return offset.takeIf { withoutFragment(current) == withoutFragment(target) }
+        val document = withoutFragment(current)
+        return offset.takeIf {
+            (currentIndex + offset until currentIndex).all { index ->
+                history[index]?.let(::withoutFragment) == document
+            }
+        }
     }
 
     private fun withoutFragment(url: String): String = url.substringBefore('#')
@@ -125,8 +167,7 @@ object SelectedServerNavigation {
         notificationUrl: String?,
         trustPolicy: WebTrustPolicy
     ): String {
-        fun canRestore(url: String): Boolean = trustPolicy.isConfiguredWebUiRoute(url) &&
-            UrlOrigins.hasCompatibleUserInfo(url, selectedServerUrl)
+        fun canRestore(url: String): Boolean = isRestorableRoute(url, selectedServerUrl, trustPolicy)
 
         return notificationUrl?.takeIf(::canRestore)
             ?: lastLoadedUrl?.takeIf(::canRestore)

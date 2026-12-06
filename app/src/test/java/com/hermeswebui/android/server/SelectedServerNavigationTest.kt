@@ -269,9 +269,36 @@ class SelectedServerNavigationTest {
             }
         }
         val configured = "$production/hermes/index.html"
-        val unrelated = "$production/hermes-other/api/media?path=report.html&inline=1"
+        val unrelated = "$production/hermes-other/api/media-library?path=report.html&inline=1"
         assertThat(SelectedServerNavigation.startupUrl(configured, unrelated, null, trustFor(configured)))
             .isEqualTo(unrelated)
+    }
+
+    @Test
+    fun `redirected mounts do not restore file previews`() {
+        val configured = production
+        val session = "$production/hermes/session/current"
+        val trust = trustFor(configured)
+        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+            val preview = "$production/hermes/$endpoint?inline=1&%70ath=report.html"
+            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                .isEqualTo(configured)
+            assertThat(SelectedServerNavigation.routeRecoveryUrl(preview, configured)).isEmpty()
+            assertThat(SelectedServerNavigation.reconnectUrl(preview, configured, trust, session))
+                .isEqualTo(session)
+            assertThat(SelectedServerNavigation.isRestorableRoute(preview, configured, trust)).isFalse()
+        }
+        for (ordinaryRoute in listOf(
+            "$production/session/api/media",
+            "$production/session/api/media?path=",
+            "$production/session/api/media?other=path=report.html"
+        )) {
+            assertThat(SelectedServerNavigation.startupUrl(configured, ordinaryRoute, null, trust))
+                .isEqualTo(ordinaryRoute)
+        }
+        val sameOriginCollision = "$production/other/api/media?path=report.html"
+        assertThat(SelectedServerNavigation.startupUrl(configured, sameOriginCollision, null, trust))
+            .isEqualTo(configured)
     }
 
     @Test

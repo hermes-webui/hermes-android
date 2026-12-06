@@ -4,6 +4,8 @@ import com.hermeswebui.android.core.security.WebTrustPolicy
 import com.hermeswebui.android.core.security.UrlOrigins
 import com.hermeswebui.android.data.HermesApiClient.ServerReadinessStatus
 import com.hermeswebui.android.data.ServerProfile
+import java.net.URI
+import java.net.URLDecoder
 
 enum class ServerSwitchAction {
     CONFIRM_SWITCH,
@@ -74,12 +76,18 @@ object SelectedServerNavigation {
         if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
         val path = UrlOrigins.pathSegments(url).dropLastWhile { it.isEmpty() }
         val configured = UrlOrigins.pathSegments(selectedServerUrl).dropLastWhile { it.isEmpty() }
+        val hasFilePath = URI(url).rawQuery?.split('&')?.any { parameter ->
+            val parts = parameter.split('=', limit = 2)
+            parts.size == 2 && URLDecoder.decode(parts[0], "UTF-8") == "path" &&
+                URLDecoder.decode(parts[1], "UTF-8").isNotEmpty()
+        } == true
         return listOf(
             listOf("api", "media"),
             listOf("api", "file", "raw"),
             listOf("api", "escape", "file", "raw")
         ).any { endpoint ->
-            (0..configured.size).any { depth -> path == configured.take(depth) + endpoint }
+            (0..configured.size).any { depth -> path == configured.take(depth) + endpoint } ||
+                (hasFilePath && path.size >= endpoint.size && path.takeLast(endpoint.size) == endpoint)
         }
     }
 

@@ -15,10 +15,12 @@
   restorable route or the configured server. Back skips older previews after
   recovery to avoid a loop. API 35 loopback WebView tests
   exercise real new-window links for all three endpoints, Back, activity relaunch,
-  legacy saved previews and the official workspace document boundary; unit tests
-  cover mounted paths, configured session and index routes, and reconnect.
+  legacy saved previews, redirected mounts and the official workspace document
+  boundary; unit tests cover mounted paths, configured session and index
+  routes, and reconnect. Recovery may also skip a same-origin app's route if
+  it has the same file endpoint suffix and `path` parameter.
   Preview detection, both persistence callbacks, the no-history Back fallback,
-  Back-loop guard, escaped-file route and official document boundary were
+  Back-loop guard, escaped-file route, redirected mount and official document boundary were
   separately mutated and caught.
   Reporter acceptance, force-stop and a live server remain unverified.
 

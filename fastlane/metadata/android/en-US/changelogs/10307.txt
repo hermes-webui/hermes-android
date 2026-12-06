@@ -1,0 +1,1 @@
+Fix getting stuck on HTML file previews after reopening the app.

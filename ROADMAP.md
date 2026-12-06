@@ -16,7 +16,7 @@
   recovery to avoid a loop. API 35 loopback WebView tests
   exercise real new-window links for all three endpoints, Back, activity relaunch,
   legacy saved previews and the official workspace document boundary; unit tests
-  cover mounted paths, configured session URLs and reconnect.
+  cover mounted paths, configured session and index routes, and reconnect.
   Preview detection, both persistence callbacks, the no-history Back fallback,
   Back-loop guard, escaped-file route and official document boundary were
   separately mutated and caught.

@@ -255,14 +255,23 @@ class SelectedServerNavigationTest {
     }
 
     @Test
-    fun `configured mounted session does not restore sibling file previews`() {
-        val configured = "$production/hermes/session/my%2Fsession"
-        val trust = trustFor(configured)
-        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
-            val preview = "$production/hermes/$endpoint?path=report.html&inline=1"
-            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
-                .isEqualTo(configured)
+    fun `configured mounted routes do not restore sibling file previews`() {
+        for (configured in listOf(
+            "$production/hermes/session/my%2Fsession",
+            "$production/hermes/index.html",
+            "$production/hermes/other/route"
+        )) {
+            val trust = trustFor(configured)
+            for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+                val preview = "$production/hermes/$endpoint?path=report.html&inline=1"
+                assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                    .isEqualTo(configured)
+            }
         }
+        val configured = "$production/hermes/index.html"
+        val unrelated = "$production/hermes-other/api/media?path=report.html&inline=1"
+        assertThat(SelectedServerNavigation.startupUrl(configured, unrelated, null, trustFor(configured)))
+            .isEqualTo(unrelated)
     }
 
     @Test

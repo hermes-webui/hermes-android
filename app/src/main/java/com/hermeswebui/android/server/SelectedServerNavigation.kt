@@ -74,16 +74,12 @@ object SelectedServerNavigation {
         if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
         val path = UrlOrigins.pathSegments(url).dropLastWhile { it.isEmpty() }
         val configured = UrlOrigins.pathSegments(selectedServerUrl).dropLastWhile { it.isEmpty() }
-        val mounts = mutableListOf(emptyList(), configured)
-        if (configured.size >= 2 && configured[configured.size - 2] == "session") {
-            mounts.add(configured.dropLast(2))
-        }
         return listOf(
             listOf("api", "media"),
             listOf("api", "file", "raw"),
             listOf("api", "escape", "file", "raw")
         ).any { endpoint ->
-            mounts.any { mount -> path == mount + endpoint }
+            (0..configured.size).any { depth -> path == configured.take(depth) + endpoint }
         }
     }
 

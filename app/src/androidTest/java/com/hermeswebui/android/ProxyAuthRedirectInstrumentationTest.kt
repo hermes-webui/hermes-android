@@ -1821,6 +1821,37 @@ class ProxyAuthRedirectInstrumentationTest {
         }
     }
 
+    @Test
+    fun officialWorkspace_backDoesNotCrossPreviewAfterReconnect() {
+        withConfiguredServer(publicStatus = true, officialWebapp = true) { server, repository ->
+            instrumentation.runOnMainSync {
+                CookieManager.getInstance().setCookie(server.baseUrl, "proxy_auth=ok; Path=/")
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitWebView(scenario) { it.title == "Hermes signed in" }
+                pushHistoryFromTouch(scenario, "#/chat")
+                val workspace = "${server.baseUrl}/#/chat"
+                eventually("Workspace route is remembered") { repository.getLastLoadedUrl() == workspace }
+                val preview = "${server.baseUrl}/api/media?path=report.html&inline=1"
+                openMediaPreviewFromTouch(scenario, preview)
+                awaitWebView(scenario) { it.url == preview && it.title == "HTML preview" }
+                scenario.onActivity { activity ->
+                    MainActivity::class.java.getDeclaredMethod(
+                        "refreshConfiguredHermes", Boolean::class.javaPrimitiveType
+                    ).apply {
+                        isAccessible = true
+                        invoke(activity, false)
+                    }
+                }
+                awaitWebView(scenario) { it.url == workspace && it.title == "Hermes signed in" }
+                evaluateWebView(scenario, "window.__workspaceDraft = 'unsent';")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                instrumentation.waitForIdleSync()
+                assertThat(evaluateWebView(scenario, "window.__workspaceDraft")).isEqualTo("\"unsent\"")
+            }
+        }
+    }
+
     private fun openMediaPreviewFromTouch(scenario: ActivityScenario<MainActivity>, preview: String) {
         eventually("Chat is ready for preview link") {
             evaluateWebView(scenario, "document.readyState === 'complete' && document.body !== null") == "true"

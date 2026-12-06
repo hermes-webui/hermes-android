@@ -120,7 +120,9 @@ retain WebView authentication, but are not saved as the last workspace route
 or restored from old stored state. Normal Back uses WebView history; without
 history, Back and Current-server reconnect use the last eligible route or the
 configured server. Back from the workspace skips older preview entries to avoid
-a recovery loop. This restriction does not change navigation or origin trust.
+a recovery loop. Official Webapp Back cannot cross an intervening document
+even if the workspace URL on each side is identical. This restriction does not
+change navigation or origin trust.
 
 Server profiles persist a manual `serverType` override and a separate
 `detectedServerType`. Missing/unknown overrides mean Automatic. Additive migrations

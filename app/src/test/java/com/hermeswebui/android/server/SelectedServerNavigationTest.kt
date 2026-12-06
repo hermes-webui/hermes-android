@@ -255,6 +255,17 @@ class SelectedServerNavigationTest {
     }
 
     @Test
+    fun `configured mounted session does not restore sibling file previews`() {
+        val configured = "$production/hermes/session/my%2Fsession"
+        val trust = trustFor(configured)
+        for (endpoint in listOf("api/media", "api/file/raw", "api/escape/file/raw")) {
+            val preview = "$production/hermes/$endpoint?path=report.html&inline=1"
+            assertThat(SelectedServerNavigation.startupUrl(configured, preview, null, trust))
+                .isEqualTo(configured)
+        }
+    }
+
+    @Test
     fun `cold start rejects visited and notification URLs with outdated credentials`() {
         val oldRoute = "https://old:Secret@hermes.example.com/session/old"
         val safeRoute = "$production/session/safe"
@@ -380,6 +391,11 @@ class SelectedServerNavigationTest {
             )
         ).isNull()
         assertThat(SelectedServerNavigation.sameDocumentBackOffset(listOf(root), 0, production)).isNull()
+        val preview = "$production/api/media?path=report.html&inline=1"
+        val workspace = "$production/#/chat"
+        assertThat(
+            SelectedServerNavigation.sameDocumentBackOffset(listOf(workspace, preview, workspace), 2, production)
+        ).isNull()
         assertThat(
             SelectedServerNavigation.sameDocumentBackOffset(
                 listOf("https://User:Pass@hermes.example.com/#/a", "https://hermes.example.com/#/b"), 1, production

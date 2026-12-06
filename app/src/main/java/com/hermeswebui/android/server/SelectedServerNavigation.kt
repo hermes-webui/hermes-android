@@ -72,10 +72,18 @@ object SelectedServerNavigation {
 
     fun isFilePreviewUrl(url: String?, selectedServerUrl: String): Boolean {
         if (url.isNullOrBlank() || !UrlOrigins.hasSameOrigin(url, selectedServerUrl)) return false
-        val path = UrlOrigins.normalizedPath(url)
-        val mount = UrlOrigins.normalizedPath(selectedServerUrl)
-        return listOf("/api/media", "/api/file/raw", "/api/escape/file/raw").any {
-            path == it || path == "$mount$it"
+        val path = UrlOrigins.pathSegments(url).dropLastWhile { it.isEmpty() }
+        val configured = UrlOrigins.pathSegments(selectedServerUrl).dropLastWhile { it.isEmpty() }
+        val mounts = mutableListOf(emptyList(), configured)
+        if (configured.size >= 2 && configured[configured.size - 2] == "session") {
+            mounts.add(configured.dropLast(2))
+        }
+        return listOf(
+            listOf("api", "media"),
+            listOf("api", "file", "raw"),
+            listOf("api", "escape", "file", "raw")
+        ).any { endpoint ->
+            mounts.any { mount -> path == mount + endpoint }
         }
     }
 
@@ -131,8 +139,12 @@ object SelectedServerNavigation {
     fun sameDocumentBackOffset(history: List<String?>, currentIndex: Int, selectedServerUrl: String): Int? {
         val offset = previousHistoryOffset(history, currentIndex, selectedServerUrl) ?: return null
         val current = history.getOrNull(currentIndex)?.takeIf { '#' in it } ?: return null
-        val target = history.getOrNull(currentIndex + offset) ?: return null
-        return offset.takeIf { withoutFragment(current) == withoutFragment(target) }
+        val document = withoutFragment(current)
+        return offset.takeIf {
+            (currentIndex + offset until currentIndex).all { index ->
+                history[index]?.let(::withoutFragment) == document
+            }
+        }
     }
 
     private fun withoutFragment(url: String): String = url.substringBefore('#')

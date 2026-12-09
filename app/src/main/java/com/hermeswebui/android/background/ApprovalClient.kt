@@ -1,10 +1,10 @@
 package com.hermeswebui.android.background
 
+import com.hermeswebui.android.data.resolveHermesEndpoint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URLEncoder
 
 internal data class PendingApprovalSnapshot(
@@ -23,7 +23,7 @@ internal object ApprovalClient {
             URLEncoder.encode(sessionId, Charsets.UTF_8.name())
         }.getOrNull() ?: return null
         val url = runCatching {
-            URI(baseUrl.trimEnd('/')).resolve("/api/approval/pending?session_id=$encodedSessionId").toURL()
+            resolveHermesEndpoint(baseUrl, "/api/approval/pending?session_id=$encodedSessionId").toURL()
         }.getOrNull() ?: return null
 
         val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull()) ?: return null
@@ -55,7 +55,7 @@ internal object ApprovalClient {
         cookieHeader: String?
     ): Boolean {
         val url = runCatching {
-            URI(baseUrl.trimEnd('/')).resolve("/api/approval/respond").toURL()
+            resolveHermesEndpoint(baseUrl, "/api/approval/respond").toURL()
         }.getOrNull() ?: return false
         val payload = JSONObject().apply {
             put("choice", choice)

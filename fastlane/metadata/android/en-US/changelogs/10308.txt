@@ -1,0 +1,1 @@
+Fix connection checks and background updates for servers hosted under a path prefix.

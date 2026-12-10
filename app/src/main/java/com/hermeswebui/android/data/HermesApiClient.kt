@@ -160,7 +160,7 @@ object HermesApiClient {
      */
     suspend fun isServerReachable(baseUrl: String, timeoutMs: Int = TIMEOUT_MS): Boolean = withContext(Dispatchers.IO) {
         try {
-            val url = URI(baseUrl.trimEnd('/')).resolve("/api/status").toURL()
+            val url = resolveHermesEndpoint(baseUrl, "/api/status").toURL()
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = timeoutMs
@@ -179,11 +179,11 @@ object HermesApiClient {
     }
 
     suspend fun checkServerReadiness(baseUrl: String): ServerReadinessResult = withContext(Dispatchers.IO) {
-        val probedUrl = runCatching {
-            URI(baseUrl.trimEnd('/')).resolve("/api/status").toString()
-        }.getOrDefault("$baseUrl/api/status")
+        var probedUrl = "${baseUrl.trimEnd('/')}/api/status"
         try {
-            val url = URI(baseUrl.trimEnd('/')).resolve("/api/status").toURL()
+            val statusUri = resolveHermesEndpoint(baseUrl, "/api/status")
+            probedUrl = statusUri.toString()
+            val url = statusUri.toURL()
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = TIMEOUT_MS
@@ -343,7 +343,7 @@ object HermesApiClient {
 
     private suspend fun probeHermesRootPage(baseUrl: String): ServerReadinessResult? = withContext(Dispatchers.IO) {
         try {
-            val rootUrl = URI(baseUrl.trimEnd('/')).resolve("/").toURL()
+            val rootUrl = hermesBaseUri(baseUrl).toURL()
             val conn = rootUrl.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = TIMEOUT_MS
@@ -563,7 +563,7 @@ object HermesApiClient {
      */
     private suspend fun probeReconnectSseEndpoint(baseUrl: String, sessionCookie: String? = null): SseStreamProbeResult? = withContext(Dispatchers.IO) {
         try {
-            val url = URI(baseUrl.trimEnd('/')).resolve(RECONNECT_SSE_PATH).toURL()
+            val url = resolveHermesEndpoint(baseUrl, RECONNECT_SSE_PATH).toURL()
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = TIMEOUT_MS
@@ -596,7 +596,7 @@ object HermesApiClient {
      */
     private suspend fun probeGatewayStreamEndpoint(baseUrl: String, sessionCookie: String? = null): GatewayProbeResult? = withContext(Dispatchers.IO) {
         try {
-            val url = URI(baseUrl.trimEnd('/')).resolve("/api/sessions/gateway/stream?probe=1").toURL()
+            val url = resolveHermesEndpoint(baseUrl, "/api/sessions/gateway/stream?probe=1").toURL()
             val conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = TIMEOUT_MS
@@ -634,7 +634,7 @@ object HermesApiClient {
         var statusReportsSse = false
         var statusHttpStatus: Int? = null
         try {
-            val statusUrl = URI(baseUrl.trimEnd('/')).resolve("/api/status").toURL()
+            val statusUrl = resolveHermesEndpoint(baseUrl, "/api/status").toURL()
             val conn = statusUrl.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = TIMEOUT_MS

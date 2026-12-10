@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.hermeswebui.android.MainActivity
 import com.hermeswebui.android.R
+import com.hermeswebui.android.data.resolveHermesEndpoint
 import com.hermeswebui.android.launcher.AppShortcuts
 import com.hermeswebui.android.notification.HermesNotificationSlot
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URLEncoder
 
 class HermesReconnectService : Service() {
@@ -480,7 +480,7 @@ class HermesReconnectService : Service() {
         // It remains open across multiple agent turns and provides durable session-scoped events.
         val encodedSessionId = runCatching { URLEncoder.encode(sessionId, Charsets.UTF_8.name()) }.getOrNull() ?: return
         val url = runCatching {
-            URI(baseUrl.trimEnd('/')).resolve("/api/session/stream?session_id=$encodedSessionId").toURL()
+            resolveHermesEndpoint(baseUrl, "/api/session/stream?session_id=$encodedSessionId").toURL()
         }.getOrNull() ?: return
 
         val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull()) ?: return

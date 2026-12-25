@@ -604,10 +604,15 @@ class HermesSessionMonitorInstrumentationTest {
         val body: String
     )
 
-    private class Stream(val request: Request, val socket: Socket) {
+    private class Stream(
+        val request: Request,
+        val socket: Socket,
+        private val onApprovalEvent: () -> Unit
+    ) {
         val closed = CountDownLatch(1)
 
         fun event(name: String, json: String) {
+            if (name == "approval_required") onApprovalEvent()
             synchronized(socket) {
                 socket.getOutputStream().apply {
                     write("event: $name\ndata: $json\n\n".toByteArray())
@@ -682,7 +687,9 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
-                        stream = Stream(request, socket)
+                        stream = Stream(request, socket) {
+                            pendingApprovalPollEnabled = true
+                        }
                         streams += checkNotNull(stream)
                         // Observe peer closure, rather than treating notification removal as socket proof.
                         socket.soTimeout = 0

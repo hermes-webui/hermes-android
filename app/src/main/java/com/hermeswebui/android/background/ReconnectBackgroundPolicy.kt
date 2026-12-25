@@ -31,4 +31,8 @@ internal object ReconnectBackgroundPolicy {
             isReconnecting = isReconnecting
         )
     }
+
+    internal fun sessionStreamRetryDelayMillis(pollIntervalSeconds: Int): Long {
+        return pollIntervalSeconds.coerceIn(1, 60).toLong() * 1000L
+    }
 }

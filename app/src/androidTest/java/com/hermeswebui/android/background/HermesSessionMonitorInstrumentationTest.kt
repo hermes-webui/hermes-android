@@ -378,6 +378,21 @@ class HermesSessionMonitorInstrumentationTest {
     }
 
     @Test
+    fun reconnectStream_disconnectRestartsWithoutActivityResume() {
+        onMain {
+            coordinator.onActivityStopped(
+                state.copy(isReconnecting = true),
+                activityVisible = false
+            )
+        }
+        val first = fixture.awaitStream(0)
+        awaitNotification()
+        first.socket.close()
+        assertStream(fixture.awaitStream(1), "regression-123")
+        assertThat(first.closed.await(8, TimeUnit.SECONDS)).isTrue()
+    }
+
+    @Test
     fun realActivityStopAndResume_startAndTearDownMonitorWithoutBackgroundStartExemption() {
         instrumentation.uiAutomation.dropShellPermissionIdentity()
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->

@@ -18,10 +18,12 @@ import com.hermeswebui.android.data.resolveHermesEndpoint
 import com.hermeswebui.android.launcher.AppShortcuts
 import com.hermeswebui.android.notification.HermesNotificationSlot
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -457,7 +459,7 @@ class HermesReconnectService : Service() {
         }
     }
 
-    private fun streamSessionUpdates(
+    private suspend fun streamSessionUpdates(
         baseUrl: String?,
         sessionId: String?,
         cookieHeader: String?,
@@ -475,15 +477,48 @@ class HermesReconnectService : Service() {
             return
         }
 
+        while (sessionStreamGeneration == streamGeneration) {
+            val shouldStop = openSessionStream(
+                baseUrl = baseUrl,
+                sessionId = sessionId,
+                cookieHeader = cookieHeader,
+                sessionTargetUrl = sessionTargetUrl,
+                pollIntervalSeconds = pollIntervalSeconds,
+                isReconnecting = isReconnecting,
+                showFullTextOnLockScreen = showFullTextOnLockScreen,
+                streamGeneration = streamGeneration
+            )
+            if (shouldStop || !isReconnecting || sessionStreamGeneration != streamGeneration) return
+
+            try {
+                delay(
+                    ReconnectBackgroundPolicy.sessionStreamRetryDelayMillis(pollIntervalSeconds)
+                )
+            } catch (_: CancellationException) {
+                return
+            }
+        }
+    }
+
+    private fun openSessionStream(
+        baseUrl: String,
+        sessionId: String,
+        cookieHeader: String?,
+        sessionTargetUrl: String?,
+        pollIntervalSeconds: Int,
+        isReconnecting: Boolean,
+        showFullTextOnLockScreen: Boolean,
+        streamGeneration: Long
+    ): Boolean {
         // Connect to the persistent /api/session/stream endpoint for real-time session updates.
         // This is the same endpoint the Hermes WebUI frontend uses for live chat rendering.
         // It remains open across multiple agent turns and provides durable session-scoped events.
-        val encodedSessionId = runCatching { URLEncoder.encode(sessionId, Charsets.UTF_8.name()) }.getOrNull() ?: return
+        val encodedSessionId = runCatching { URLEncoder.encode(sessionId, Charsets.UTF_8.name()) }.getOrNull() ?: return false
         val url = runCatching {
             resolveHermesEndpoint(baseUrl, "/api/session/stream?session_id=$encodedSessionId").toURL()
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return false
 
-        val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull()) ?: return
+        val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull()) ?: return false
         activeStreamConnection = connection
         try {
             connection.requestMethod = "GET"
@@ -501,7 +536,7 @@ class HermesReconnectService : Service() {
                 if (!isReconnecting) {
                     stopSessionStream(streamGeneration)
                 }
-                return
+                return !isReconnecting
             }
 
             connection.inputStream.bufferedReader().use { reader ->
@@ -517,12 +552,13 @@ class HermesReconnectService : Service() {
                 if (shouldStop || !isReconnecting) {
                     stopSessionStream(streamGeneration)
                 }
+                return shouldStop || !isReconnecting
             }
         } catch (_: Exception) {
             if (!isReconnecting) {
                 stopSessionStream(streamGeneration)
             }
-            return
+            return !isReconnecting
         } finally {
             // Only clear the shared reference if it still points at this connection: a concurrent
             // relaunch may have already installed a newer one that must stay cancelable.

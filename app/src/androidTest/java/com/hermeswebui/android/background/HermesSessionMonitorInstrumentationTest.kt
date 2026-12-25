@@ -386,6 +386,15 @@ class HermesSessionMonitorInstrumentationTest {
     }
 
     @Test
+    fun pendingApprovalPoll_discoversApprovalWhenSessionStreamHasNoApprovalEvent() {
+        fixture.pendingApprovalPollEnabled = true
+        onMain { coordinator.onActivityStopped(state, activityVisible = false) }
+        fixture.awaitRequest("/api/approval/pending")
+        awaitNotification("Hermes needs your approval to continue.")
+        assertThat(approvalActions(notification()).size).isEqualTo(2)
+    }
+
+    @Test
     fun realActivityStopAndResume_startAndTearDownMonitorWithoutBackgroundStartExemption() {
         instrumentation.uiAutomation.dropShellPermissionIdentity()
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -608,6 +617,8 @@ class HermesSessionMonitorInstrumentationTest {
         val streams = CopyOnWriteArrayList<Stream>()
         @Volatile
         var pendingResponseGate: CountDownLatch? = null
+        @Volatile
+        var pendingApprovalPollEnabled = false
         val pendingResponseSent = CountDownLatch(1)
         private val sockets = CopyOnWriteArrayList<Socket>()
         private val workers = CopyOnWriteArrayList<Thread>()
@@ -673,8 +684,12 @@ class HermesSessionMonitorInstrumentationTest {
                         if (request.target.startsWith("/api/approval/pending?")) {
                             check(pendingResponseGate?.await(8, TimeUnit.SECONDS) != false)
                         }
-                        val body = if (request.target.startsWith("/api/approval/pending?")) {
-                            """{"approval_id":"approval-123","session_id":"regression-123","choices":["once","deny"]}"""
+                        val body = if (request.target.startsWith("/api/approval/pending?") &&
+                            (pendingApprovalPollEnabled || pendingResponseGate != null)
+                        ) {
+                            """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
+                        } else if (request.target.startsWith("/api/approval/pending?")) {
+                            """{"pending":null,"pending_count":0}"""
                         } else {
                             """{"ok":true}"""
                         }.toByteArray()

@@ -604,15 +604,10 @@ class HermesSessionMonitorInstrumentationTest {
         val body: String
     )
 
-    private class Stream(
-        val request: Request,
-        val socket: Socket,
-        private val onApprovalEvent: () -> Unit
-    ) {
+    private class Stream(val request: Request, val socket: Socket) {
         val closed = CountDownLatch(1)
 
         fun event(name: String, json: String) {
-            if (name == "approval_required") onApprovalEvent()
             synchronized(socket) {
                 socket.getOutputStream().apply {
                     write("event: $name\ndata: $json\n\n".toByteArray())
@@ -687,9 +682,7 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
-                        stream = Stream(request, socket) {
-                            pendingApprovalPollEnabled = true
-                        }
+                        stream = Stream(request, socket)
                         streams += checkNotNull(stream)
                         // Observe peer closure, rather than treating notification removal as socket proof.
                         socket.soTimeout = 0
@@ -700,7 +693,7 @@ class HermesSessionMonitorInstrumentationTest {
                         }
                         val body = (
                             if (request.target.startsWith("/api/approval/pending?") &&
-                                pendingApprovalPollEnabled
+                                (pendingApprovalPollEnabled || pendingResponseGate != null)
                             ) {
                                 """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
                             } else if (request.target.startsWith("/api/approval/pending?")) {

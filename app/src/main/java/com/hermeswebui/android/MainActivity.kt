@@ -2908,6 +2908,7 @@ class MainActivity : ComponentActivity() {
         webView.stopLoading()
         loadInMainWebView("about:blank")
         webView.clearHistory()
+        clearHistoryOnNextConfiguredPage = true
         webView.clearCache(true)
         webView.clearFormData()
     }

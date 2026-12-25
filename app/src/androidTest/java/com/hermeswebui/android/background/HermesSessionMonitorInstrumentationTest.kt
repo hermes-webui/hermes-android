@@ -698,15 +698,17 @@ class HermesSessionMonitorInstrumentationTest {
                         if (request.target.startsWith("/api/approval/pending?")) {
                             check(pendingResponseGate?.await(8, TimeUnit.SECONDS) != false)
                         }
-                        val body = if (request.target.startsWith("/api/approval/pending?") &&
-                            pendingApprovalPollEnabled
-                        ) {
-                            """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
-                        } else if (request.target.startsWith("/api/approval/pending?")) {
-                            """{"pending":null,"pending_count":0}"""
-                        } else {
-                            """{"ok":true}"""
-                        }.toByteArray()
+                        val body = (
+                            if (request.target.startsWith("/api/approval/pending?") &&
+                                pendingApprovalPollEnabled
+                            ) {
+                                """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
+                            } else if (request.target.startsWith("/api/approval/pending?")) {
+                                """{"pending":null,"pending_count":0}"""
+                            } else {
+                                """{"ok":true}"""
+                            }
+                        ).toByteArray()
                         output.write(
                             ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
                                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray()

@@ -172,6 +172,7 @@ class WebViewSecurityContractTest {
             "removeAllCookies(",
             "WebStorage.getInstance().deleteAllData()",
             "clearHistory()",
+            "clearHistoryOnNextConfiguredPage = true",
             "clearCache(true)",
             "clearFormData()"
         ).forEach { call -> assertWithMessage("server-switch wipe").that(wipe).contains(call) }

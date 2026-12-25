@@ -33,4 +33,7 @@ internal object ReconnectBackgroundPolicy {
     }
 
     internal fun approvalPollDelayMillis(): Long = 1500L
+    internal fun sessionStreamRetryDelayMillis(pollIntervalSeconds: Int): Long {
+        return pollIntervalSeconds.coerceIn(1, 60).toLong() * 1000L
+    }
 }

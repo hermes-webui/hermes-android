@@ -137,6 +137,7 @@ import com.hermeswebui.android.server.SelectedServerNavigation
 import com.hermeswebui.android.domain.ShareIntentParser
 import com.hermeswebui.android.domain.TailscaleEndpointDetector
 import com.hermeswebui.android.ui.MainViewModel
+import com.hermeswebui.android.ui.StatusBarPolicy
 import com.hermeswebui.android.ui.MainViewModelFactory
 import com.hermeswebui.android.ui.DebugLogFloatingOverlay
 import com.hermeswebui.android.ui.settings.SettingsScreen
@@ -744,7 +745,14 @@ class MainActivity : ComponentActivity() {
         if (!view.isInEditMode) {
             SideEffect {
                 val window = (view.context as Activity).window
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDark
+                window.statusBarColor = android.graphics.Color.argb(
+                    (colorScheme.background.alpha * 255).toInt(),
+                    (colorScheme.background.red * 255).toInt(),
+                    (colorScheme.background.green * 255).toInt(),
+                    (colorScheme.background.blue * 255).toInt()
+                )
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
+                    !StatusBarPolicy.shouldUseLightStatusBarIcons(colorScheme.background)
             }
         }
         MaterialTheme(colorScheme = colorScheme) {

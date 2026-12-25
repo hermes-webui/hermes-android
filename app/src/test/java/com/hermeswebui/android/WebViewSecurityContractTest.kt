@@ -163,6 +163,13 @@ class WebViewSecurityContractTest {
     }
 
     @Test
+    fun `status bar uses the app surface and contrast-aware icons`() {
+        val mainActivity = codeOnly.entries.single { it.key.endsWith("MainActivity.kt") }.value
+        assertThat(mainActivity).contains("window.statusBarColor = android.graphics.Color.argb")
+        assertThat(mainActivity).contains("StatusBarPolicy.shouldUseLightStatusBarIcons(colorScheme.background)")
+    }
+
+    @Test
     fun `switching servers wipes the old session before loading the new host`() {
         // A session from one server must never carry over to another: cookies, web storage, cache,
         // form data and history are all cleared, and the wipe runs before the profile changes.

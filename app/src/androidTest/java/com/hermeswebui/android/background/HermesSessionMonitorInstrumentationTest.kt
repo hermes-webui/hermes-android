@@ -378,6 +378,14 @@ class HermesSessionMonitorInstrumentationTest {
     }
 
     @Test
+    fun pendingApprovalPoll_discoversApprovalWhenSessionStreamHasNoApprovalEvent() {
+        onMain { coordinator.onActivityStopped(state, activityVisible = false) }
+        fixture.awaitRequest("/api/approval/pending")
+        awaitNotification("Hermes needs your approval to continue.")
+        assertThat(approvalActions(notification()).size).isEqualTo(2)
+    }
+
+    @Test
     fun realActivityStopAndResume_startAndTearDownMonitorWithoutBackgroundStartExemption() {
         instrumentation.uiAutomation.dropShellPermissionIdentity()
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->

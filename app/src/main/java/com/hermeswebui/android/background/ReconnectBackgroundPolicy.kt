@@ -31,4 +31,6 @@ internal object ReconnectBackgroundPolicy {
             isReconnecting = isReconnecting
         )
     }
+
+    internal fun approvalPollDelayMillis(): Long = 1500L
 }

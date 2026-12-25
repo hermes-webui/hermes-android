@@ -44,6 +44,24 @@ class ApprovalClientTest {
         assertThat(pending?.choices).containsExactly("once", "session", "always", "deny")
     }
 
+    @Test
+    fun `parse pending approval retains notification description`() {
+        val pending = ApprovalClient.parsePendingApproval(
+            rawJson = """
+                {
+                  "pending": {
+                    "approval_id": "approval_description",
+                    "description": "Allow write access?",
+                    "choices": ["once", "deny"]
+                  }
+                }
+            """.trimIndent(),
+            fallbackSessionId = "session_description"
+        )
+
+        assertThat(pending?.description).isEqualTo("Allow write access?")
+    }
+
         @Test
         fun `parse pending approval supports queued payload variants`() {
                 val pending = ApprovalClient.parsePendingApproval(

@@ -65,6 +65,11 @@ class ReconnectSessionStreamSupportTest {
     }
 
     @Test
+    fun `approval polling uses bounded fallback interval`() {
+        assertThat(ReconnectBackgroundPolicy.approvalPollDelayMillis()).isEqualTo(1_500L)
+    }
+
+    @Test
     fun `activity summary event maps to notification summary and route`() {
         val update = ReconnectSessionStreamSupport.notificationUpdateForEvent(
             baseUrl = baseUrl,

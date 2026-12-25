@@ -49,6 +49,8 @@
     <string name="approval_notification_failed">Could not send the Hermes approval response.</string>
     <string name="approval_notification_sent">Sent approval response: %1$s.</string>
     <string name="approval_notification_invalid_choice">That approval choice is no longer available.</string>
+    <string name="approval_notification_description_fallback">Hermes needs your approval to continue.</string>
+    <string name="approval_notification_resolved">Hermes approval is no longer pending.</string>
     <plurals name="reconnect_notification_body_polling_interval">
         <item quantity="one">Pinging the server every %1$d second to stay alive.</item>
         <item quantity="other">Pinging the server every %1$d seconds to stay alive.</item>

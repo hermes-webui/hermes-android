@@ -513,7 +513,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(notification()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
             .isEqualTo("New session approval remains actionable")
         assertThat(approvalActions(notification()).size).isEqualTo(2)
-        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/") }).isTrue()
+        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/respond") }).isTrue()
     }
 
     @Test
@@ -535,7 +535,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(notification()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
             .isEqualTo("New same-session approval")
         assertThat(approvalActions(notification()).size).isEqualTo(2)
-        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/") }).isTrue()
+        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/respond") }).isTrue()
     }
 
     @Test

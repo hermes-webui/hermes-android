@@ -444,6 +444,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(awaitNotification("Old session approval").visibility)
             .isEqualTo(Notification.VISIBILITY_PUBLIC)
         state = state.copy(currentUrl = "${fixture.baseUrl}/session/next-session")
+        fixture.pendingApprovalResponse = null
         onMain { coordinator.onUiStateChanged(state, false) }
         val replacement = fixture.awaitStream(1)
         assertStream(replacement, "next-session")
@@ -500,6 +501,7 @@ class HermesSessionMonitorInstrumentationTest {
         )
         val oldAction = awaitNotification("Old approval action").actions.first().actionIntent
         state = state.copy(currentUrl = "${fixture.baseUrl}/session/new-session")
+        fixture.pendingApprovalResponse = null
         onMain { coordinator.onUiStateChanged(state, false) }
         fixture.awaitStream(1).event(
             "approval_required",
@@ -692,7 +694,6 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
-                        pendingApprovalResponse = null
                         stream = Stream(request, socket) { name, json ->
                             if (name == "approval_required") {
                                 val payload = runCatching { JSONObject(json) }.getOrNull()

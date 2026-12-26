@@ -692,6 +692,7 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
+                        pendingApprovalResponse = null
                         stream = Stream(request, socket) { name, json ->
                             if (name == "approval_required") {
                                 val payload = runCatching { JSONObject(json) }.getOrNull()

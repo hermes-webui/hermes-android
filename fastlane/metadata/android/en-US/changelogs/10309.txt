@@ -1,0 +1,4 @@
+Fixed stale Back history after switching server profiles.
+Restored background session stream reconnects.
+Added background approval discovery through the pending-approval endpoint.
+Improved status-bar icon contrast.

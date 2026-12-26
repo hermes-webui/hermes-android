@@ -65,6 +65,11 @@ class ReconnectSessionStreamSupportTest {
     }
 
     @Test
+    fun `approval polling uses bounded fallback interval`() {
+        assertThat(ReconnectBackgroundPolicy.approvalPollDelayMillis()).isEqualTo(1_500L)
+    }
+
+    @Test
     fun `session stream retry delay follows configured poll interval`() {
         assertThat(ReconnectBackgroundPolicy.sessionStreamRetryDelayMillis(1)).isEqualTo(1_000L)
         assertThat(ReconnectBackgroundPolicy.sessionStreamRetryDelayMillis(6)).isEqualTo(6_000L)

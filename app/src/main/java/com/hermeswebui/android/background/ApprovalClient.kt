@@ -10,8 +10,15 @@ import java.net.URLEncoder
 internal data class PendingApprovalSnapshot(
     val approvalId: String,
     val sessionId: String?,
-    val choices: List<String>
+    val choices: List<String>,
+    val description: String?
 )
+
+internal sealed interface PendingApprovalFetchResult {
+    data class Available(val pending: PendingApprovalSnapshot) : PendingApprovalFetchResult
+    data object Empty : PendingApprovalFetchResult
+    data object Unconfirmed : PendingApprovalFetchResult
+}
 
 internal object ApprovalClient {
     fun fetchPendingApproval(
@@ -19,14 +26,27 @@ internal object ApprovalClient {
         sessionId: String,
         cookieHeader: String?
     ): PendingApprovalSnapshot? {
+        return when (val result = fetchPendingApprovalResult(baseUrl, sessionId, cookieHeader)) {
+            is PendingApprovalFetchResult.Available -> result.pending
+            PendingApprovalFetchResult.Empty,
+            PendingApprovalFetchResult.Unconfirmed -> null
+        }
+    }
+
+    fun fetchPendingApprovalResult(
+        baseUrl: String,
+        sessionId: String,
+        cookieHeader: String?
+    ): PendingApprovalFetchResult {
         val encodedSessionId = runCatching {
             URLEncoder.encode(sessionId, Charsets.UTF_8.name())
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return PendingApprovalFetchResult.Unconfirmed
         val url = runCatching {
             resolveHermesEndpoint(baseUrl, "/api/approval/pending?session_id=$encodedSessionId").toURL()
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return PendingApprovalFetchResult.Unconfirmed
 
-        val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull()) ?: return null
+        val connection = (runCatching { url.openConnection() as HttpURLConnection }.getOrNull())
+            ?: return PendingApprovalFetchResult.Unconfirmed
         return try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 4_000
@@ -37,11 +57,20 @@ internal object ApprovalClient {
                 connection.setRequestProperty("Cookie", cookieHeader)
             }
 
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) return PendingApprovalFetchResult.Unconfirmed
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            parsePendingApproval(body, sessionId)
+            val root = runCatching { JSONObject(body) }.getOrNull()
+                ?: return PendingApprovalFetchResult.Unconfirmed
+            val pending = parsePendingApproval(body, sessionId)
+            if (pending != null) {
+                PendingApprovalFetchResult.Available(pending)
+            } else if (rootReportsNoPending(root)) {
+                PendingApprovalFetchResult.Empty
+            } else {
+                PendingApprovalFetchResult.Unconfirmed
+            }
         } catch (_: Exception) {
-            null
+            PendingApprovalFetchResult.Unconfirmed
         } finally {
             connection.disconnect()
         }
@@ -92,6 +121,9 @@ internal object ApprovalClient {
         val pending = firstPendingObject(root) ?: root
         val approvalId = pending.optString("approval_id").trim().takeIf { it.isNotBlank() } ?: return null
         val sessionId = pending.optString("session_id").trim().takeIf { it.isNotBlank() } ?: fallbackSessionId
+        val description = pending.optString("description").trim().takeIf { it.isNotBlank() }
+            ?: pending.optString("summary").trim().takeIf { it.isNotBlank() }
+            ?: pending.optString("prompt").trim().takeIf { it.isNotBlank() }
         val choices = (pending.optJSONArray("choices") ?: pending.optJSONArray("choices_offered"))
             ?.let(::parseChoices)
             ?.takeIf { it.isNotEmpty() }
@@ -99,7 +131,8 @@ internal object ApprovalClient {
         return PendingApprovalSnapshot(
             approvalId = approvalId,
             sessionId = sessionId,
-            choices = choices
+            choices = choices,
+            description = description
         )
     }
 
@@ -118,5 +151,19 @@ internal object ApprovalClient {
         root.optJSONArray("queue")?.optJSONObject(0)?.let { return it }
         root.optJSONArray("approvals")?.optJSONObject(0)?.let { return it }
         return null
+    }
+
+    private fun rootReportsNoPending(root: JSONObject): Boolean {
+        if (root.has("pending") && root.isNull("pending")) return true
+        if (root.has("pending_count") && root.optInt("pending_count", -1) == 0) return true
+        var sawExplicitEmptyArray = false
+        listOf("pending_queue", "queue", "approvals").forEach { key ->
+            val array = root.optJSONArray(key)
+            if (array != null) {
+                if (array.length() > 0) return false
+                sawExplicitEmptyArray = true
+            }
+        }
+        return sawExplicitEmptyArray
     }
 }

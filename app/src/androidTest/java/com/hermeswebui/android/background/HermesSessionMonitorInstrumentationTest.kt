@@ -395,6 +395,9 @@ class HermesSessionMonitorInstrumentationTest {
     @Test
     fun pendingApprovalPoll_discoversApprovalWhenSessionStreamHasNoApprovalEvent() {
         fixture.pendingApprovalPollEnabled = true
+        fixture.pendingApprovalResponse = """
+            {"pending":{"approval_id":"approval-poll","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}
+        """.trimIndent()
         onMain { coordinator.onActivityStopped(state, activityVisible = false) }
         fixture.awaitRequest("/api/approval/pending")
         awaitNotification("Hermes needs your approval to continue.")
@@ -441,6 +444,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(awaitNotification("Old session approval").visibility)
             .isEqualTo(Notification.VISIBILITY_PUBLIC)
         state = state.copy(currentUrl = "${fixture.baseUrl}/session/next-session")
+        fixture.pendingApprovalResponse = null
         onMain { coordinator.onUiStateChanged(state, false) }
         val replacement = fixture.awaitStream(1)
         assertStream(replacement, "next-session")
@@ -497,6 +501,7 @@ class HermesSessionMonitorInstrumentationTest {
         )
         val oldAction = awaitNotification("Old approval action").actions.first().actionIntent
         state = state.copy(currentUrl = "${fixture.baseUrl}/session/new-session")
+        fixture.pendingApprovalResponse = null
         onMain { coordinator.onUiStateChanged(state, false) }
         fixture.awaitStream(1).event(
             "approval_required",
@@ -508,7 +513,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(notification()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
             .isEqualTo("New session approval remains actionable")
         assertThat(approvalActions(notification()).size).isEqualTo(2)
-        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/") }).isTrue()
+        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/respond") }).isTrue()
     }
 
     @Test
@@ -530,7 +535,7 @@ class HermesSessionMonitorInstrumentationTest {
         assertThat(notification()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
             .isEqualTo("New same-session approval")
         assertThat(approvalActions(notification()).size).isEqualTo(2)
-        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/") }).isTrue()
+        assertThat(fixture.requests.none { it.target.startsWith("/api/approval/respond") }).isTrue()
     }
 
     @Test
@@ -604,10 +609,15 @@ class HermesSessionMonitorInstrumentationTest {
         val body: String
     )
 
-    private class Stream(val request: Request, val socket: Socket) {
+    private class Stream(
+        val request: Request,
+        val socket: Socket,
+        private val onEvent: (String, String) -> Unit
+    ) {
         val closed = CountDownLatch(1)
 
         fun event(name: String, json: String) {
+            onEvent(name, json)
             synchronized(socket) {
                 socket.getOutputStream().apply {
                     write("event: $name\ndata: $json\n\n".toByteArray())
@@ -626,6 +636,8 @@ class HermesSessionMonitorInstrumentationTest {
         var pendingResponseGate: CountDownLatch? = null
         @Volatile
         var pendingApprovalPollEnabled = false
+        @Volatile
+        var pendingApprovalResponse: String? = null
         val pendingResponseSent = CountDownLatch(1)
         private val sockets = CopyOnWriteArrayList<Socket>()
         private val workers = CopyOnWriteArrayList<Thread>()
@@ -682,7 +694,26 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
-                        stream = Stream(request, socket)
+                        stream = Stream(request, socket) { name, json ->
+                            if (name == "approval_required") {
+                                val payload = runCatching { JSONObject(json) }.getOrNull()
+                                val approvalId = payload?.optString("approval_id")?.trim()
+                                val description = payload?.optString("description")?.trim()
+                                    ?: payload?.optString("summary")?.trim()
+                                    ?: "Hermes needs your approval to continue."
+                                val choices = payload?.optJSONArray("choices")
+                                val choicesJson = if (choices != null) choices.toString() else """["once","session","always","deny"]"""
+                                pendingApprovalResponse = if (!approvalId.isNullOrBlank()) {
+                                    """{"pending":{"approval_id":"$approvalId","session_id":"regression-123","description":"$description","choices":$choicesJson},"pending_count":1}"""
+                                } else {
+                                    null
+                                }
+                            } else if (name == "activity_summary" || name == "process_complete" ||
+                                name == "turn_completed" || name == "turn_failed" || name == "bg_task_complete"
+                            ) {
+                                pendingApprovalResponse = null
+                            }
+                        }
                         streams += checkNotNull(stream)
                         // Observe peer closure, rather than treating notification removal as socket proof.
                         socket.soTimeout = 0
@@ -691,15 +722,17 @@ class HermesSessionMonitorInstrumentationTest {
                         if (request.target.startsWith("/api/approval/pending?")) {
                             check(pendingResponseGate?.await(8, TimeUnit.SECONDS) != false)
                         }
-                        val body = if (request.target.startsWith("/api/approval/pending?") &&
-                            (pendingApprovalPollEnabled || pendingResponseGate != null)
-                        ) {
-                            """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
-                        } else if (request.target.startsWith("/api/approval/pending?")) {
-                            """{"pending":null,"pending_count":0}"""
-                        } else {
-                            """{"ok":true}"""
-                        }.toByteArray()
+                        val body = (
+                            if (request.target.startsWith("/api/approval/pending?") &&
+                                !pendingApprovalResponse.isNullOrBlank()
+                            ) {
+                                pendingApprovalResponse!!
+                            } else if (request.target.startsWith("/api/approval/pending?")) {
+                                """{"pending":null,"pending_count":0}"""
+                            } else {
+                                """{"ok":true}"""
+                            }
+                        ).toByteArray()
                         output.write(
                             ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
                                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray()

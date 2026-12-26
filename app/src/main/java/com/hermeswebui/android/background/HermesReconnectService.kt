@@ -17,8 +17,8 @@ import com.hermeswebui.android.R
 import com.hermeswebui.android.data.resolveHermesEndpoint
 import com.hermeswebui.android.launcher.AppShortcuts
 import com.hermeswebui.android.notification.HermesNotificationSlot
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -34,8 +34,10 @@ class HermesReconnectService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sessionStreamJob: Job? = null
     private var sessionStreamGeneration = 0L
+    private var approvalPollJob: Job? = null
     private var approvalStateGeneration = 0L
     private var activeApprovalId: String? = null
+    private var notificationStateGeneration = 0L
 
     // Reference to the in-flight SSE connection so cancellation can actively close the socket.
     // Cancelling sessionStreamJob alone does not interrupt the blocking readLine() in consumeSse
@@ -145,11 +147,27 @@ class HermesReconnectService : Service() {
                 streamGeneration = streamGeneration
             )
         }
+        approvalPollJob?.cancel()
+        approvalPollJob = null
+        if (!serverUrl.isNullOrBlank() && !sessionId.isNullOrBlank()) {
+            approvalPollJob = serviceScope.launch {
+                pollPendingApprovals(
+                    baseUrl = serverUrl,
+                    sessionId = sessionId,
+                    cookieHeader = cookieHeader,
+                    sessionTargetUrl = sessionTargetUrl,
+                    streamGeneration = streamGeneration,
+                    showFullTextOnLockScreen = showFullTextOnLockScreen
+                )
+            }
+        }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         cancelSessionStream()
+        approvalPollJob?.cancel()
+        approvalPollJob = null
         serviceScope.cancel()
         HermesNotificationSlot.stopService(this) { stopForeground(STOP_FOREGROUND_DETACH) }
         super.onDestroy()
@@ -172,6 +190,65 @@ class HermesReconnectService : Service() {
         // A canceled blocking read may finish after onStartCommand has installed a new stream.
         serviceScope.launch(Dispatchers.Main) {
             if (sessionStreamGeneration == streamGeneration) stopSelf()
+        }
+    }
+
+    private suspend fun pollPendingApprovals(
+        baseUrl: String,
+        sessionId: String,
+        cookieHeader: String?,
+        sessionTargetUrl: String?,
+        streamGeneration: Long,
+        showFullTextOnLockScreen: Boolean
+    ) {
+        while (sessionStreamGeneration == streamGeneration) {
+            val notificationGeneration = notificationStateGeneration
+            val fetchResult = ApprovalClient.fetchPendingApprovalResult(baseUrl, sessionId, cookieHeader)
+            withContext(Dispatchers.Main) {
+                if (sessionStreamGeneration != streamGeneration ||
+                    notificationStateGeneration != notificationGeneration
+                ) return@withContext
+
+                if (fetchResult is PendingApprovalFetchResult.Available) {
+                    val pending = fetchResult.pending
+                    val activeId = activeApprovalId
+                    if (activeId != null && activeId != pending.approvalId) {
+                        return@withContext
+                    }
+                    val description = pending.description
+                        ?: getString(R.string.approval_notification_description_fallback)
+                    publishNotificationUpdate(
+                        update = ReconnectNotificationUpdate(
+                            body = description,
+                            targetUrl = sessionTargetUrl,
+                            approvalRequest = NotificationApprovalRequest(
+                                approvalId = pending.approvalId,
+                                description = description,
+                                choices = pending.choices,
+                                pendingCount = 1
+                            )
+                        ),
+                        pollIntervalSeconds = activePollIntervalSeconds,
+                        showFullTextOnLockScreen = showFullTextOnLockScreen,
+                        isReconnecting = activeIsReconnecting
+                    )
+                } else if (fetchResult is PendingApprovalFetchResult.Empty && activeApprovalId != null) {
+                    approvalStateGeneration++
+                    activeApprovalId = null
+                    currentApprovalRequest = null
+                    publishServiceState(
+                        body = getString(R.string.approval_notification_resolved),
+                        targetUrl = currentNotificationTargetUrl ?: activeSessionTargetUrl,
+                        approvalRequest = null
+                    )
+                }
+            }
+
+            try {
+                delay(ReconnectBackgroundPolicy.approvalPollDelayMillis())
+            } catch (_: CancellationException) {
+                return
+            }
         }
     }
 
@@ -385,8 +462,20 @@ class HermesReconnectService : Service() {
         )
 
         serviceScope.launch {
-            val pending = ApprovalClient.fetchPendingApproval(serverUrl, sessionId, cookieHeader)
+            val fetchResult = ApprovalClient.fetchPendingApprovalResult(serverUrl, sessionId, cookieHeader)
             if (!withCurrentApprovalState(approvalGeneration)) return@launch
+            val pending = (fetchResult as? PendingApprovalFetchResult.Available)?.pending
+            if (fetchResult is PendingApprovalFetchResult.Unconfirmed) {
+                withCurrentApprovalState(approvalGeneration) {
+                    removeApprovalInFlight(approvalId)
+                    publishServiceState(
+                        body = getString(R.string.approval_notification_failed),
+                        targetUrl = currentNotificationTargetUrl ?: activeSessionTargetUrl,
+                        approvalRequest = null
+                    )
+                }
+                return@launch
+            }
             if (pending == null || pending.approvalId != approvalId) {
                 withCurrentApprovalState(approvalGeneration) {
                     removeApprovalInFlight(approvalId)
@@ -625,6 +714,7 @@ class HermesReconnectService : Service() {
         showFullTextOnLockScreen: Boolean,
         isReconnecting: Boolean
     ) {
+        notificationStateGeneration++
         val incomingApprovalId = update.approvalRequest?.approvalId
         if (incomingApprovalId != null && incomingApprovalId != activeApprovalId) {
             approvalStateGeneration++
@@ -652,6 +742,7 @@ class HermesReconnectService : Service() {
         targetUrl: String?,
         approvalRequest: NotificationApprovalRequest?
     ) {
+        notificationStateGeneration++
         currentNotificationBody = body
         currentNotificationTargetUrl = targetUrl
         currentApprovalRequest = approvalRequest

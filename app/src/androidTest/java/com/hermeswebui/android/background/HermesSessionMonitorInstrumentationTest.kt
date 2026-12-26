@@ -395,6 +395,9 @@ class HermesSessionMonitorInstrumentationTest {
     @Test
     fun pendingApprovalPoll_discoversApprovalWhenSessionStreamHasNoApprovalEvent() {
         fixture.pendingApprovalPollEnabled = true
+        fixture.pendingApprovalResponse = """
+            {"pending":{"approval_id":"approval-poll","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}
+        """.trimIndent()
         onMain { coordinator.onActivityStopped(state, activityVisible = false) }
         fixture.awaitRequest("/api/approval/pending")
         awaitNotification("Hermes needs your approval to continue.")
@@ -607,12 +610,12 @@ class HermesSessionMonitorInstrumentationTest {
     private class Stream(
         val request: Request,
         val socket: Socket,
-        private val onApprovalEvent: () -> Unit
+        private val onEvent: (String, String) -> Unit
     ) {
         val closed = CountDownLatch(1)
 
         fun event(name: String, json: String) {
-            if (name == "approval_required") onApprovalEvent()
+            onEvent(name, json)
             synchronized(socket) {
                 socket.getOutputStream().apply {
                     write("event: $name\ndata: $json\n\n".toByteArray())
@@ -631,6 +634,8 @@ class HermesSessionMonitorInstrumentationTest {
         var pendingResponseGate: CountDownLatch? = null
         @Volatile
         var pendingApprovalPollEnabled = false
+        @Volatile
+        var pendingApprovalResponse: String? = null
         val pendingResponseSent = CountDownLatch(1)
         private val sockets = CopyOnWriteArrayList<Socket>()
         private val workers = CopyOnWriteArrayList<Thread>()
@@ -687,8 +692,25 @@ class HermesSessionMonitorInstrumentationTest {
                                 "Connection: close\r\n\r\n: fixture ready\n\n").toByteArray()
                         )
                         output.flush()
-                        stream = Stream(request, socket) {
-                            pendingApprovalPollEnabled = true
+                        stream = Stream(request, socket) { name, json ->
+                            if (name == "approval_required") {
+                                val payload = runCatching { JSONObject(json) }.getOrNull()
+                                val approvalId = payload?.optString("approval_id")?.trim()
+                                val description = payload?.optString("description")?.trim()
+                                    ?: payload?.optString("summary")?.trim()
+                                    ?: "Hermes needs your approval to continue."
+                                val choices = payload?.optJSONArray("choices")
+                                val choicesJson = if (choices != null) choices.toString() else """["once","session","always","deny"]"""
+                                pendingApprovalResponse = if (!approvalId.isNullOrBlank()) {
+                                    """{"pending":{"approval_id":"$approvalId","session_id":"regression-123","description":"$description","choices":$choicesJson},"pending_count":1}"""
+                                } else {
+                                    null
+                                }
+                            } else if (name == "activity_summary" || name == "process_complete" ||
+                                name == "turn_completed" || name == "turn_failed" || name == "bg_task_complete"
+                            ) {
+                                pendingApprovalResponse = null
+                            }
                         }
                         streams += checkNotNull(stream)
                         // Observe peer closure, rather than treating notification removal as socket proof.
@@ -700,9 +722,9 @@ class HermesSessionMonitorInstrumentationTest {
                         }
                         val body = (
                             if (request.target.startsWith("/api/approval/pending?") &&
-                                (pendingApprovalPollEnabled || pendingResponseGate != null)
+                                !pendingApprovalResponse.isNullOrBlank()
                             ) {
-                                """{"pending":{"approval_id":"approval-123","session_id":"regression-123","description":"Hermes needs your approval to continue.","choices":["once","deny"]},"pending_count":1}"""
+                                pendingApprovalResponse!!
                             } else if (request.target.startsWith("/api/approval/pending?")) {
                                 """{"pending":null,"pending_count":0}"""
                             } else {
